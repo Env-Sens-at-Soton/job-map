@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where we’ve worked</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root { --orange:#e76141; --white:#ffffff; --olive:#747762; --cream:#e2d8c8; --light:#ededed; --grey:#3c3c3b; }  /* change colours here */
+  html, body, #map { height:100%; margin:0; }
+  body, .leaflet-container { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .pin { background:var(--orange); border:2px solid var(--white); box-shadow:0 2px 6px #0005; box-sizing:border-box; }
+  .pin { border-radius:50% 50% 50% 0; transform:rotate(-45deg); }
+  .pin::after { content:""; position:absolute; inset:7px; border-radius:50%; background:var(--cream); }
+  .cluster { border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--white); font-weight:700; font-size:15px;
+    background:radial-gradient(circle, #e76141 0 42%, #e76141b3 50%, #e7614155 60%, #e7614100 71%); text-shadow:0 1px 2px #0004; }
+  .pin-image { object-fit:contain; }
+  .leaflet-popup-content-wrapper { background:var(--white); color:var(--grey); border-radius:22px 22px 22px 0; padding:0; overflow:hidden; box-shadow:0 6px 20px #0003; }
+  .leaflet-popup-tip { background:var(--white); }
+  .leaflet-popup-content { margin:0; width:300px !important; line-height:1.45; font-family:"Space Grotesk",system-ui,sans-serif; }
+  .card { position:relative; }
+  /* orange bar: bottom by default. For the top instead, change border-bottom to border-top */
+  .leaflet-popup-content-wrapper { border-bottom:7px solid var(--orange); }
+  .leaflet-popup-content img.photo { display:block; width:100%; height:180px; object-fit:cover; margin:0; background:var(--light); }
+  .body { padding:20px 22px 22px; }
+  .head { display:flex; align-items:flex-start; gap:12px; margin:0 0 12px; }
+  .leaflet-popup-content h2 { flex:1; min-width:0; font-size:21px; font-weight:500; line-height:1.25; margin:0; }
+  .tags { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 12px; }
+  .tag { background:var(--light); border-radius:6px; padding:2px 8px; font-size:12px; }
+  .leaflet-popup-content p.summary { margin:0 0 16px; font-size:14px; font-weight:300; color:var(--olive); }
+  .leaflet-container .leaflet-popup-content a.more { color:var(--orange); font-weight:700; font-size:13px; letter-spacing:.02em; text-transform:uppercase; text-decoration:none; }
+  .leaflet-container .leaflet-popup-content a.more:hover { text-decoration:underline; }
+  /* kit images: beside the title, top right; two per row, a third wraps underneath */
+  .kit-icons { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; max-width:84px; }
+  .leaflet-popup-content .kit-icons img, .kit-icons video { width:40px; height:40px; margin:0; object-fit:contain; }
+  .leaflet-container a.leaflet-popup-close-button { left:10px; right:auto; top:10px; width:26px; height:26px; line-height:24px; padding:0; text-align:center; color:var(--grey); background:#ffffffe6; border-radius:50%; z-index:2; }
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map of job locations"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
+<script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+<script>
+const map = L.map('map', { maxZoom: 18 }).setView([52.8, -2.5], 6);
+L.maplibreGL({
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © OpenMapTiles, data © OpenStreetMap contributors'
+}).addTo(map);
+
+const jobs = L.markerClusterGroup({
+  showCoverageOnHover: false,
+  maxClusterRadius: 50,   // bigger = jobs merge more readily
+  iconCreateFunction: c => L.divIcon({ html: c.getChildCount(), className: 'cluster', iconSize: [56, 56] })
+});
+// Image pin (not used yet): put a file name here, e.g. 'marker.png', and set its size in pixels.
+const PIN_IMAGE = '';
+const PIN_W = 32, PIN_H = 44;
+const pin = PIN_IMAGE
+  ? L.icon({ iconUrl: PIN_IMAGE, className: 'pin-image', iconSize: [PIN_W, PIN_H], iconAnchor: [PIN_W / 2, PIN_H], popupAnchor: [0, -PIN_H] })  // anchor = bottom centre
+  : L.divIcon({ className: 'pin', iconSize: [28, 28], iconAnchor: [14, 34], popupAnchor: [0, -32] });
+const esc = s => String(s || '').replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+
+Papa.parse('jobs.csv', {
+  download: true, header: true, skipEmptyLines: true,
+  complete: ({ data }) => {
+    data.forEach(j => {
+      const lat = parseFloat(j.lat), lon = parseFloat(j.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const icons = String(j.kit_images || '').split(';').map(f => f.trim()).filter(Boolean)
+        .map(f => /\.(mp4|webm|mov)$/i.test(f)
+          ? `<video src="kit/${esc(f)}" autoplay loop muted playsinline aria-hidden="true"></video>`
+          : `<img src="kit/${esc(f)}" alt="">`).join('');
+      const LINK_TEXT = 'View Job';   // wording on the link
+      const tags = String(j.kit || '').split(';').map(t => t.trim()).filter(Boolean)
+        .map(t => `<span class="tag">${esc(t)}</span>`).join('');
+      const html = `<div class="card">`
+        + (j.photo ? `<img class="photo" src="photos/${esc(j.photo)}" alt="${esc(j.title)}">` : '')
+        + `<div class="body"><div class="head"><h2>${esc(j.title)}</h2>`
+        + (icons ? `<div class="kit-icons">${icons}</div>` : '') + `</div>`
+        + (tags ? `<div class="tags">${tags}</div>` : '')
+        + `<p class="summary">${esc(j.summary)}</p>`
+        + (/^https?:/.test(j.link) ? `<a class="more" href="${esc(j.link)}" target="_blank" rel="noopener">${LINK_TEXT}</a>` : '')
+        + `</div></div>`;
+      L.marker([lat, lon], { icon: pin, title: j.title }).bindPopup(html, { minWidth: 300, maxWidth: 300 }).addTo(jobs);
+    });
+    map.addLayer(jobs);
+    // some browsers need a nudge to start videos added after the page has loaded
+    map.on('popupopen', e => e.popup.getElement().querySelectorAll('video').forEach(v => { v.muted = true; v.play().catch(() => {}); }));
+    if (jobs.getLayers().length) map.fitBounds(jobs.getBounds(), { padding: [40, 40] });
+  },
+  error: () => alert('Could not load jobs.csv. Open this page through a web server, not by double-clicking it.')
+});
+</script>
+</body>
+</html>
