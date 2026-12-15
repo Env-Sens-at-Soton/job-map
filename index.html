@@ -92,7 +92,15 @@ Papa.parse('jobs.csv', {
     map.addLayer(jobs);
     // some browsers need a nudge to start videos added after the page has loaded
     map.on('popupopen', e => e.popup.getElement().querySelectorAll('video').forEach(v => { v.muted = true; v.play().catch(() => {}); }));
-    if (jobs.getLayers().length) map.fitBounds(jobs.getBounds(), { padding: [40, 40] });
+    const fit = () => {
+      map.invalidateSize();
+      if (jobs.getLayers().length) map.fitBounds(jobs.getBounds(), { padding: [40, 40], maxZoom: 11 });
+    };
+    fit();
+    // re-fit if the embed changes size, until the visitor touches the map
+    let touched = false;
+    ['pointerdown', 'wheel'].forEach(ev => map.getContainer().addEventListener(ev, () => touched = true, { once: true }));
+    new ResizeObserver(() => { if (!touched) fit(); }).observe(map.getContainer());  
   },
   error: () => alert('Could not load jobs.csv. Open this page through a web server, not by double-clicking it.')
 });
